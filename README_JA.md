@@ -1,4 +1,4 @@
-# Rust Slot Battle 0.1.12 — スクラップ方式
+# Rust Slot Battle 0.1.13 — スクラップ方式
 
 Rustのスクラップを賭け、通常役・前兆・継続率バトルボーナスを楽しむ個人用CUIスロットプラグインです。
 
@@ -15,6 +15,7 @@ Rustのスクラップを賭け、通常役・前兆・継続率バトルボー�
 - v0.1.10：科学者4色を背景透過オーバーレイ化。現在のステージ／BB戦闘背景を保ったまま、巨大な影→接近→色判明→実体を重ねて表示。
 - v0.1.11：リールを約16FPSの縦スクロール表示へ変更。停止したリールだけ確定位置へ吸着し、残りのリールは滑らかに回転を継続。
 - v0.1.12：リール窓マスクのステンシル透明度を修正し、回転記号が黒画面になる問題を解消。
+- v0.1.13：文字リールを廃止し、承認済みの青バレル・ランタン・アップル・スクラップ・赤7・黒RUSTの透過PNGへ変更。既存の3リール×21コマ配列と抽選は維持し、画像を20FPS相当で縦スクロール。
 - BET1=中段1本、BET2=横3本、BET3=横3本＋斜め2本。
 - 役はSTART時に確定。停止操作は表示タイミングを指定する方式。目押し／滑り制御は未実装。
 - 通常配当はランタン11、アップル6、スクラップ2、REPLAYは次ゲーム無料。同時成立は黒RUST→赤7→スクラップ→斜めアップル→横アップル→ランタン→REPLAYの優先で1役だけ採用。通常払出最大11。
@@ -64,13 +65,15 @@ oxide/config/RustSlots.json：MaxStocks / GamesPerSet / SetReward / SpinRefreshS
 通常の切断／reloadでは確定停止位置と未受取額を保存する。
 インベントリとデータファイルは別保存のため、電源断・強制終了時の完全な原子性は保証しない。
 
-## 画像と4コマ演出
+## 画像・リール絵柄・4コマ演出
 青・黄・緑・赤科学者は、背景透過PNGとして `assets/overlays/` に収録。従来の固定背景版は互換・バックアップ用として `assets/animations/` に残す。
+リール絵柄6種は透過PNGとして `assets/symbols/` に収録。回転中と停止後で同じ画像を使用し、文字による代替表示は行わない。
 既定URLはプラグインが設定へ自動追加するため、通常は `RustSlots.cs` の差し替えだけで表示できる。
 ImageLibrary導入済みならサーバーキャッシュを自動利用し、未導入ならGitHubのHTTPS URLを直接表示する。
 役成立時は巨大影→フェード→色判明→強調の4コマを1.9秒で再生する。押し順ナビ発生時はナビの視認性を優先し、4コマ演出を抑制する。
 
 ImageUrls のキーに別の画像URLを指定すれば差し替え可能。
+リール：SymbolBarrel / SymbolLantern / SymbolApple / SymbolScrap / SymbolRust7 / SymbolBlackRust
 背景：Outpost / Supermarket / Airfield / OilRig
 科学者：ScientistBlue / ScientistYellow / ScientistGreen / ScientistRed
 科学者4コマ：ScientistBlue_01～04 / ScientistYellow_01～04 / ScientistGreen_01～04 / ScientistRed_01～04

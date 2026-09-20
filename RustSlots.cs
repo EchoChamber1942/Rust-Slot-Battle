@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RustSlots", "EchoChamber", "0.1.12")]
+    [Info("RustSlots", "EchoChamber", "0.1.13")]
     [Description("Rust Slot Battle: a Scrap-powered battle slot with persistent bonus and key preferences.")]
     public class RustSlots : RustPlugin
     {
@@ -38,7 +38,8 @@ namespace Oxide.Plugins
             new [] {2,1,0,2,1,3,0,1,4,0,1,2,0,3,1,2,0,5,1,0,2}
         };
         readonly int[][] lines = { new[]{0,0,0}, new[]{1,1,1}, new[]{2,2,2}, new[]{0,1,2}, new[]{2,1,0} };
-        readonly string[] symbols = {"REPLAY", "LANTERN", "APPLE", "SCRAP", "RUST 7", "BLACK RUST"};
+        readonly string[] symbolImageKeys = {"SymbolBarrel", "SymbolLantern", "SymbolApple", "SymbolScrap", "SymbolRust7", "SymbolBlackRust"};
+        readonly string[] payoutNames = {"REPLAY", "LANTERN", "APPLE", "SCRAP", "RUST 7", "BLACK RUST"};
         readonly string[] colors = {"#55BBFF", "#FFDD55", "#77DD77", "#FF6666", "#FF4444", "#C5A7FF"};
         readonly string[] stages = {"アウトポスト", "スーパーマーケット", "エアフィールド", "オイルリグ"};
         readonly string[] stageIds = {"Outpost", "Supermarket", "Airfield", "OilRig"};
@@ -51,7 +52,7 @@ namespace Oxide.Plugins
             public int MaxStocks = 10;
             public int GamesPerSet = 8;
             public int SetReward = 30;
-            public float SpinRefreshSeconds = 0.06f;
+            public float SpinRefreshSeconds = 0.05f;
             public bool EnableSounds = true;
             public float SoundSequenceGap = 0.12f;
             public string StartSound = "assets/bundled/prefabs/fx/notice/item.select.fx.prefab";
@@ -90,9 +91,9 @@ namespace Oxide.Plugins
             cfg.MaxStocks = Math.Max(1, Math.Min(100, cfg.MaxStocks));
             cfg.GamesPerSet = Math.Max(1, cfg.GamesPerSet);
             cfg.SetReward = Math.Max(0, Math.Min(100000, cfg.SetReward));
-            // Migrate the old 0.25 second symbol-jump setting to smooth animation.
-            if(cfg.SpinRefreshSeconds>=0.19f)cfg.SpinRefreshSeconds=0.06f;
-            cfg.SpinRefreshSeconds = Math.Max(0.04f, Math.Min(0.12f, cfg.SpinRefreshSeconds));
+            // Migrate earlier reel timings to a consistent 20 fps image scroll.
+            if(cfg.SpinRefreshSeconds>0.051f)cfg.SpinRefreshSeconds=0.05f;
+            cfg.SpinRefreshSeconds = Math.Max(0.04f, Math.Min(0.08f, cfg.SpinRefreshSeconds));
             cfg.SoundSequenceGap = Math.Max(0.06f,Math.Min(0.5f,cfg.SoundSequenceGap));
             if (cfg.StartSound == null) cfg.StartSound = "";
             if (cfg.StopSound == null) cfg.StopSound = "";
@@ -115,6 +116,9 @@ namespace Oxide.Plugins
                 for(int i=1;i<=4;i++)cfg.ImageUrls.Remove(scene+"_0"+i);
             }
             if(!cfg.ImageUrls.ContainsKey("CabinetFrame"))cfg.ImageUrls["CabinetFrame"]=AssetBase+"ui/cabinet_frame.png";
+            string[] symbolFiles={"barrel","lantern","apple","scrap","rust_7","black_rust"};
+            for(int i=0;i<symbolImageKeys.Length;i++)
+                if(!cfg.ImageUrls.ContainsKey(symbolImageKeys[i]))cfg.ImageUrls[symbolImageKeys[i]]=AssetBase+"symbols/"+symbolFiles[i]+".png";
             string[] sceneFiles={
                 "Outpost","Supermarket","Airfield","OilRig","OmenStrong",
                 "BradleyApproach","BradleyAttack","BradleyCounter","BradleyWin","BradleyLose",
@@ -460,7 +464,7 @@ namespace Oxide.Plugins
             long roleReward=(long)s.Paid*ScrapPerBet;
             s.PendingScrap+=roleReward; s.TotalPaidScrap+=roleReward; s.Replay=s.Role==1;
             UpdateMaxNet(s);
-            s.Message=s.Role==0?"次のゲームへ":s.Role==1?"REPLAY：次ゲーム無料":symbols[s.Role==2?1:s.Role==3||s.Role==4?2:3]+"  +"+(s.Paid*ScrapPerBet)+" SC";
+            s.Message=s.Role==0?"次のゲームへ":s.Role==1?"REPLAY：次ゲーム無料":payoutNames[s.Role==2?1:s.Role==3||s.Role==4?2:3]+"  +"+(s.Paid*ScrapPerBet)+" SC";
             bool stocked=s.Nav && s.NavCorrect && s.Role==1;
             if(stocked) { Stock(s); s.Message="ナビ矛盾！ 次回BB／継続ストック獲得"; }
             if(s.Bonus) {
@@ -564,7 +568,7 @@ namespace Oxide.Plugins
                     }
                     int frame;
                     reelAnimationFrames.TryGetValue(id,out frame);
-                    frame=(frame+1)%3;
+                    frame=(frame+1)%4;
                     reelAnimationFrames[id]=frame;
                     if(frame==0)for(int r=0;r<3;r++)if(!s.Stopped[r])positions[r]=(positions[r]+20)%21;
                     DrawReels(p);
@@ -679,19 +683,21 @@ namespace Oxide.Plugins
                     new CuiMaskComponent{ShowMaskGraphic=false}
                 }});
                 if(s.Spinning && !s.Stopped[r]) {
-                    double travel=animationFrame/9.0;
+                    // Four sub-frames per symbol keep the image strip moving at
+                    // 20 fps without changing the authoritative reel position.
+                    double travel=animationFrame/12.0;
                     for(int row=-1;row<=2;row++) {
                         int stripIndex=(positions[r]+row+21)%21;
                         int sym=strips[r][stripIndex];
                         double minY=2.0/3.0-row/3.0-travel;
-                        Label(ui,window,"<color="+colors[sym]+">"+symbols[sym]+"</color>",XY(0,minY),XY(1,minY+1.0/3.0),18);
+                        AddImage(ui,window,window+".Spin."+row,symbolImageKeys[sym],XY(0.02,minY+0.015),XY(0.98,minY+1.0/3.0-0.015));
                     }
                 } else {
                     int pos=s.Stops[r];
                     for(int row=0;row<3;row++) {
                         int sym=strips[r][(pos+row)%21];
                         int visualRow=2-row;
-                        Label(ui,window,"<color="+colors[sym]+">"+symbols[sym]+"</color>",XY(0,visualRow/3.0),XY(1,(visualRow+1)/3.0),18);
+                        AddImage(ui,window,window+".Stop."+row,symbolImageKeys[sym],XY(0.02,visualRow/3.0+0.015),XY(0.98,(visualRow+1)/3.0-0.015));
                     }
                 }
             }
